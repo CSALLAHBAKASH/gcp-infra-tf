@@ -1,0 +1,12 @@
+# Local terraform execution states
+*.tfstate
+*.tfstate.backup
+.terraform/
+.terraform.lock.hcl
+
+# Environment variable overrides containing keys
+*.tfvars
+*.tfvars.json
+
+# OS generated cache files
+.DS_Store

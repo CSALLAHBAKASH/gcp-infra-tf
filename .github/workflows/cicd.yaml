@@ -1,0 +1,107 @@
+name: "Terraform CI/CD Pipeline"
+
+on:
+  # 1. DEV: Manual execution via GitHub actions UI button
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Choose Terraform action to run'
+        required: true
+        default: 'apply'
+        type: choice
+        options:
+          - plan
+          - apply
+          - destroy
+
+  # 2. QA: Runs when a Pull Request is merged into the 'main' branch
+  push:
+    branches:
+      - main
+
+  # 3. PROD: Runs when a Pull Request is merged into the 'release' branch
+  push:
+    branches:
+      - release
+
+jobs:
+  # =========================================================
+  # JOB 1: DEVELOPMENT (MANUAL DEPLOYMENT)
+  # =========================================================
+  deploy-dev:
+    name: "Deploy to DEV Environment"
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (DEV)
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_DEV_SERVICE_ACCOUNT_KEY }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Execute Terraform Action
+        run: |
+          cd environments/dev
+          terraform init
+          if [ "${{ github.event.inputs.action }}" == "plan" ]; then
+            terraform plan
+          elif [ "${{ github.event.inputs.action }}" == "apply" ]; then
+            terraform apply -auto-approve
+          elif [ "${{ github.event.inputs.action }}" == "destroy" ]; then
+            terraform destroy -auto-approve
+          fi
+
+  # =========================================================
+  # JOB 2: QA (AUTOMATIC ON MERGE TO MAIN)
+  # =========================================================
+  deploy-qa:
+    name: "Deploy to QA Environment"
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (QA)
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_QA_SERVICE_ACCOUNT_KEY }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init & Apply
+        run: |
+          cd environments/qa
+          terraform init
+          terraform apply -auto-approve
+
+  # =========================================================
+  # JOB 3: PRODUCTION (AUTOMATIC ON MERGE TO RELEASE)
+  # =========================================================
+  deploy-prod:
+    name: "Deploy to PROD Environment"
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (PROD)
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_PROD_SERVICE_ACCOUNT_KEY }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init & Apply
+        run: |
+          cd environments/prod
+          terraform init
+          terraform apply -auto-approve
